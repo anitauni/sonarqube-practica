@@ -1,0 +1,98 @@
+pipeline {
+
+    // El pipeline se ejecuta dentro de un contenedor Docker
+    // construido usando el Dockerfile de ci/marp
+    agent {
+        dockerfile {
+            filename 'Dockerfile'
+            dir 'ci/marp'
+        }
+    }
+
+    // Opciones generales del pipeline
+    options {
+
+        // Cancela el build si tarda más de 20 minutos
+        timeout(time: 20, unit: 'MINUTES')
+
+        // Evita ejecutar dos builds del mismo pipeline a la vez
+        disableConcurrentBuilds()
+
+        // Guarda solo los últimos 10 builds
+        buildDiscarder(logRotator(numToKeepStr: '10'))
+    }
+
+    // Jenkins revisa GitHub cada 5 minutos buscando cambios
+    triggers {
+        pollSCM('H/5 * * * *')
+    }
+
+    // Parámetro configurable del pipeline
+    parameters {
+        string(
+            name: 'MARKDOWN_FILE',
+            defaultValue: 'slides.md',
+            description: 'Archivo markdown a procesar'
+        )
+    }
+
+    // STAGES = ETAPAS del pipeline
+    stages {
+
+        // Stage 1: instalar dependencias necesarias
+        stage('Instalación de dependencias') {
+            steps {
+
+                // Instala Marp CLI
+                sh 'npm install -g @marp-team/marp-cli'
+
+                // Crea carpeta para PDFs
+                sh 'mkdir -p pdf'
+            }
+        }
+
+        // Stage 2: generar el PDF
+        stage('Generación del PDF') {
+            steps {
+
+                // Comprueba que el markdown exista
+                sh 'test -f "${MARKDOWN_FILE}"'
+
+                // Convierte el markdown a PDF
+                sh 'marp "${MARKDOWN_FILE}" --pdf --output "pdf/slides.pdf"'
+            }
+        }
+
+        // Stage 3: guardar el PDF generado
+        stage('Archivado del artefacto') {
+            steps {
+
+                // Guarda el PDF como artefacto descargable en Jenkins
+                archiveArtifacts artifacts: 'pdf/*.pdf', fingerprint: true
+            }
+        }
+
+        // Stage 4: análisis estático con SonarQube
+        stage('Análisis SonarQube') {
+            steps {
+                script {
+
+                    // Obtiene la instalación de SonarScanner configurada en Jenkins
+                    def scannerHome = tool 'SonarScanner'
+
+                    // Carga configuración del servidor SonarQube
+                    withSonarQubeEnv('sonarqube') {
+
+                        // Ejecuta el análisis del proyecto
+                        sh """
+                            ${scannerHome}/bin/sonar-scanner \
+                            -Dsonar.projectKey=Mi-Proyecto \
+                            -Dsonar.sources=. \
+                            -Dsonar.login=${SONAR_AUTH_TOKEN}
+                        """
+                    }
+                }
+            }
+        }
+    }
+}

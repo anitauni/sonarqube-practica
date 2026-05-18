@@ -1,0 +1,52 @@
+services:
+
+  sonarqube:
+    image: sonarqube:lts-community        # Imagen oficial de SonarQube
+    container_name: sonarqube            # Nombre del contenedor
+
+    depends_on:
+      - db                               # SonarQube depende de PostgreSQL
+
+    ports:
+      - "9000:9000"                      # localhost:9000 -> puerto 9000 del contenedor
+
+    environment:
+      SONAR_JDBC_URL: jdbc:postgresql://db:5432/sonarqube   # Conexión a PostgreSQL
+      SONAR_JDBC_USERNAME: sonarqube                        # Usuario BD
+      SONAR_JDBC_PASSWORD: sonarqube                        # Contraseña BD
+
+    volumes:
+      - sonarqube_data:/opt/sonarqube/data             # Datos persistentes
+      - sonarqube_logs:/opt/sonarqube/logs             # Logs
+      - sonarqube_extensions:/opt/sonarqube/extensions # Plugins/extensiones
+
+    networks:
+      - sonarqube_network               # Red compartida Docker
+
+
+  db:
+    image: postgres:15                 # Imagen PostgreSQL v15
+    container_name: sonarqube_db       # Nombre del contenedor PostgreSQL
+
+    environment:
+      POSTGRES_USER: sonarqube         # Usuario PostgreSQL
+      POSTGRES_PASSWORD: sonarqube     # Contraseña PostgreSQL
+      POSTGRES_DB: sonarqube           # Base de datos creada automáticamente
+
+    volumes:
+      - postgresql:/var/lib/postgresql/data   # Datos persistentes PostgreSQL
+
+    networks:
+      - sonarqube_network              # Misma red que SonarQube
+
+
+volumes:
+  sonarqube_data:        # Volumen datos SonarQube
+  sonarqube_logs:        # Volumen logs SonarQube
+  sonarqube_extensions:  # Volumen extensiones SonarQube
+  postgresql:            # Volumen PostgreSQL
+
+
+networks:
+  sonarqube_network:
+    name: sonarqube_network   # Nombre real de la red Docker
